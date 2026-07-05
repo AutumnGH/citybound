@@ -20,7 +20,13 @@ const buildingOutlinesInstance = new Float32Array([0.0, 0.0, 0.0, 1.0, 0.0, ...c
 export function ZonePlanningLayers({ state }: {
     state: SharedState;
 }) {
+    if (!state.planning || !state.planning.rendering || !state.planning.rendering.currentPreview) {
+        return null;
+    }
     const { zoneGroups, zoneOutlineGroups, buildingOutlinesGroup } = state.planning.rendering.currentPreview;
+    if (!zoneGroups || !zoneOutlineGroups || !buildingOutlinesGroup) {
+        return null;
+    }
     return <>
         {[...zoneGroups.entries()].map(([landUse, groups]) => <RenderLayer renderOrder={renderOrder.addedGesturesZones} decal={true} batches={[...groups.values()].map(groupMesh => ({
             mesh: groupMesh,

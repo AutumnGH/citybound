@@ -1,9 +1,12 @@
 const util = require('util');
 const { execSync, spawnSync } = require('child_process');
 
-const NIGHTLY_VERSION = "nightly-2020-03-10";
-const NIGHTLY_VERSION_BROWSER = "nightly-2020-03-10";
-const CARGO_WEB_VERSION = "0.6.24";
+// Add cargo bin to PATH for Apple Silicon
+process.env.PATH = process.env.HOME + '/.cargo/bin:' + process.env.PATH;
+
+const NIGHTLY_VERSION = "nightly";
+const NIGHTLY_VERSION_BROWSER = "nightly";
+const CARGO_WEB_VERSION = "0.6.26";
 let quiet = process.argv[2] == "-q";
 
 let rustupV;
@@ -24,7 +27,7 @@ if (rustupV && rustupV.startsWith("rustup")) {
 function ensureRustNightly(nightly) {
     let rustupShow = execSync('rustup show', { encoding: 'utf8' });
 
-    let activeToolchains = (rustupShow.match(/^(.+?)\s+\(directory override(.+?)$/m) || [null, null])[1];
+    let activeToolchains = (rustupShow.match(/^(.+?)\s+\((?:directory override|active)(.+?)$/m) || [null, null])[1];
 
     if (activeToolchains && activeToolchains.includes(nightly)) {
         !quiet && console.log("Correct rust nightly set up ✅ (OK)");
@@ -33,19 +36,24 @@ function ensureRustNightly(nightly) {
         console.log("Wrong version of rust set up ❗️(!)");
         console.log(rustupShow.split(/\n/g).map(s => " | " + s).join("\n"));
         console.log("🔧 Overriding with correct nightly (only for this directory)...");
+
+        // For Apple Silicon, use native aarch64 toolchain
         const nightlySuffix = process.platform === "win32"
             ? "-x86_64-pc-windows-msvc"
             : (process.platform === "darwin"
-                ? "-x86_64-apple-darwin"
+                ? (process.arch === "arm64"
+                    ? "-aarch64-apple-darwin"
+                    : "-x86_64-apple-darwin")
                 : "-x86_64-unknown-linux-gnu");
         const fullVersion = nightly + nightlySuffix;
+
         console.log("> rustup override set " + fullVersion);
         spawnSync("rustup", ["override", "set", fullVersion], { stdio: 'inherit' });
         quiet = false;
 
         let rustupShow2 = execSync('rustup show', { encoding: 'utf8' });
 
-        let activeToolchains2 = (rustupShow2.match(/^(.+?)\s+\(directory override(.+?)$/m) || [null, null])[1];
+        let activeToolchains2 = (rustupShow2.match(/^(.+?)\s+\((?:directory override|active)(.+?)$/m) || [null, null])[1];
         if (activeToolchains2 && activeToolchains2.includes(nightly)) {
             !quiet && console.log("Correct rust nightly set up ✅ (OK)");
         } else {
@@ -84,23 +92,12 @@ if (checkCargoWeb(CARGO_WEB_VERSION)) {
     !quiet && console.log("Correct cargo-web set up ✅ (OK)");
 } else {
     !quiet && console.log("Correct cargo-web not installed yet ❗️(!)");
-    console.log("🔧 Installing cargo-web");
+    console.log("🔧 Installing cargo-web from source (for Apple Silicon support)");
 
-    let platform = require("os").platform();
-
-    if (platform == "linux" || platform == "darwin") {
-        let url = "https://github.com/koute/cargo-web/releases/download/" + CARGO_WEB_VERSION + "/cargo-web-x86_64-" + (platform == "linux" ? "unknown-linux-gnu.gz" : "apple-darwin.gz");
-        console.log("Downloading cargo-web executable from " + url);
-        console.log(execSync('curl -L ' + url + ' | gzip -d > cargo-web', { encoding: 'utf8' }));
-        console.log("Installing cargo-web executable");
-        console.log(execSync('chmod +x cargo-web', { encoding: 'utf8' }));
-        console.log(execSync('mkdir -p ~/.cargo/bin', { encoding: 'utf8' }));
-        console.log(execSync('mv cargo-web ~/.cargo/bin', { encoding: 'utf8' }));
-    } else {
-        spawnSync("cargo", ["install", "cargo-web", "--force", "--vers", CARGO_WEB_VERSION],
-            { stdio: quiet ? 'ignore' : 'inherit' }
-        );
-    }
+    // Install from source for Apple Silicon support
+    spawnSync("cargo", ["install", "cargo-web", "--version", CARGO_WEB_VERSION, "--force"],
+        { stdio: quiet ? 'ignore' : 'inherit' }
+    );
 
     if (checkCargoWeb(CARGO_WEB_VERSION)) {
         !quiet && console.log("Correct cargo-web set up ✅ (OK)");

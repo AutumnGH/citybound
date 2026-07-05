@@ -1,3 +1,5 @@
+use crate::{Serialize, Deserialize};
+
 #[derive(Compact, Clone, Default, Debug, Serialize, Deserialize)]
 pub struct AsyncCounter {
     pub count: usize,

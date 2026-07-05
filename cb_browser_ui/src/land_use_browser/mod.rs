@@ -1,10 +1,13 @@
 use kay::{World, ActorSystem, TypedID};
 use compact::{CVec, CHashMap, COption};
-use stdweb::serde::Serde;
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-use stdweb::js_export;
+use wasm_bindgen::prelude::*;
+use web_sys::wasm_bindgen::JsCast;
+use js_sys::Reflect;
+use wasm_bindgen::JsValue;
+use js_sys::Object;
+use serde::{Serialize, Deserialize};
 use browser_utils::{to_js_mesh, flatten_instances};
-use SYSTEM;
+use crate::SYSTEM;
 use cb_util::config_manager::{Name, ConfigUser, ConfigUserID};
 use ::std::collections::HashMap;
 use ::land_use::buildings::{BuildingID, BuildingStyle};
@@ -14,12 +17,12 @@ use ::land_use::buildings::architecture::materials_and_props::{ALL_MATERIALS, AL
 use ::land_use::zone_planning::Lot;
 use ::economy::households::HouseholdID;
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
-pub fn get_building_info(building_id: Serde<BuildingID>) {
+#[wasm_bindgen]
+pub fn get_building_info(building_id: JsValue) {
+    let building_id: BuildingID = serde_wasm_bindgen::from_value(building_id).unwrap();
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
     building_id
-        .0
         .get_ui_info(BrowserLandUseUIID::local_first(world).into(), world);
 }
 
@@ -76,89 +79,157 @@ impl LandUseUI for BrowserLandUseUI {
         let result = build_building(lot, style, &self.architecture_rules, households, world);
         match result {
             Ok(building_mesh) => {
-                let material_updates: ::stdweb::Object = building_mesh
-                    .meshes
-                    .into_iter()
-                    .map(|(material, mesh)| {
-                        let update_op: ::stdweb::Object = Some(("$set", to_js_mesh(&mesh)))
-                            .into_iter()
-                            .collect::<HashMap<_, _>>()
-                            .into();
-                        let material_update: ::stdweb::Object =
-                            Some((id.as_raw_string(), update_op))
-                                .into_iter()
-                                .collect::<HashMap<_, _>>()
-                                .into();
-                        (material.to_string(), material_update)
-                    })
-                    .collect::<HashMap<_, _>>()
-                    .into();
+                let mut material_updates: HashMap<String, HashMap<String, JsValue>> = HashMap::new();
+                for (material, mesh) in building_mesh.meshes.into_iter() {
+                    let mesh_js = to_js_mesh(&mesh);
+                    let mut update_op: HashMap<String, JsValue> = HashMap::new();
+                    update_op.insert("$set".to_string(), mesh_js);
+                    material_updates.insert(material.to_string(), update_op);
+                }
 
-                let prop_updates: ::stdweb::Object = building_mesh
-                    .props
-                    .into_iter()
-                    .map(|(prop_type, instances)| {
-                        let update_op: ::stdweb::Object =
-                            Some(("$set", flatten_instances(&instances)))
-                                .into_iter()
-                                .collect::<HashMap<_, _>>()
-                                .into();
-                        let material_update: ::stdweb::Object =
-                            Some((id.as_raw_string(), update_op))
-                                .into_iter()
-                                .collect::<HashMap<_, _>>()
-                                .into();
-                        (prop_type.to_string(), material_update)
-                    })
-                    .collect::<HashMap<_, _>>()
-                    .into();;
+                let mut prop_updates: HashMap<String, HashMap<String, JsValue>> = HashMap::new();
+                for (prop_type, instances) in building_mesh.props.into_iter() {
+                    let instances_js = js_sys::Float32Array::from(flatten_instances(&instances));
+                    let mut update_op: HashMap<String, JsValue> = HashMap::new();
+                    update_op.insert("$set".to_string(), instances_js.into());
+                    prop_updates.insert(prop_type.to_string(), update_op);
+                }
 
-                js! {
-                    window.cbReactApp.boundSetState(oldState => update(oldState, {
-                        landUse: {rendering: {
-                            buildingMeshes: @{material_updates},
-                            buildingProps: @{prop_updates}
-                        }},
-                        households: {
-                            buildingPositions: {[@{Serde(id)}]: {
-                                "$set": @{Serde(lot.center_point())}
-                            }},
-                            buildingShapes: {[@{Serde(id)}]: {
-                                "$set": @{Serde(lot.area.clone())}
-                            }}
+                let id_val = serde_wasm_bindgen::to_value(&id).unwrap();
+                let lot_center_val = serde_wasm_bindgen::to_value(&lot.center_point()).unwrap();
+                let lot_area_val = serde_wasm_bindgen::to_value(&lot.area).unwrap();
+
+                // Build update object using js_sys::Object + Reflect::set (JsValue doesn't implement Serialize)
+                let update_obj = Object::new();
+                let land_use_obj = Object::new();
+                let rendering_obj = Object::new();
+
+                // buildingMeshes
+                let building_meshes_obj = Object::new();
+                for (material, update_op) in material_updates {
+                    let inner_obj = Object::new();
+                    for (key, val) in update_op {
+                        let _ = Reflect::set(&inner_obj, &JsValue::from_str(&key), &val);
+                    }
+                    let _ = Reflect::set(&building_meshes_obj, &JsValue::from_str(&material), &inner_obj);
+                }
+                let _ = Reflect::set(&rendering_obj, &JsValue::from_str("buildingMeshes"), &building_meshes_obj);
+
+                // buildingProps
+                let building_props_obj = Object::new();
+                for (prop_type, update_op) in prop_updates {
+                    let inner_obj = Object::new();
+                    for (key, val) in update_op {
+                        let _ = Reflect::set(&inner_obj, &JsValue::from_str(&key), &val);
+                    }
+                    let _ = Reflect::set(&building_props_obj, &JsValue::from_str(&prop_type), &inner_obj);
+                }
+                let _ = Reflect::set(&rendering_obj, &JsValue::from_str("buildingProps"), &building_props_obj);
+
+                let _ = Reflect::set(&land_use_obj, &JsValue::from_str("rendering"), &rendering_obj);
+                let _ = Reflect::set(&update_obj, &JsValue::from_str("landUse"), &land_use_obj);
+
+                // households
+                let households_obj = Object::new();
+
+                // buildingPositions
+                let building_positions_obj = Object::new();
+                let building_positions_inner = Object::new();
+                let _ = Reflect::set(&building_positions_inner, &JsValue::from_str("$set"), &lot_center_val);
+                let _ = Reflect::set(&building_positions_obj, &id_val, &building_positions_inner);
+                let _ = Reflect::set(&households_obj, &JsValue::from_str("buildingPositions"), &building_positions_obj);
+
+                // buildingShapes
+                let building_shapes_obj = Object::new();
+                let building_shapes_inner = Object::new();
+                let _ = Reflect::set(&building_shapes_inner, &JsValue::from_str("$set"), &lot_area_val);
+                let _ = Reflect::set(&building_shapes_obj, &id_val, &building_shapes_inner);
+                let _ = Reflect::set(&households_obj, &JsValue::from_str("buildingShapes"), &building_shapes_obj);
+
+                let _ = Reflect::set(&update_obj, &JsValue::from_str("households"), &households_obj);
+
+                let window = web_sys::window().expect("no global `window` exists");
+                if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+                    if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                        if let Ok(set_state_fn) = set_state.dyn_into::<js_sys::Function>() {
+                            let _ = set_state_fn.call1(&react_app, &update_obj);
                         }
-                    }));
-                };
+                    }
+                }
             }
             Err(reason) => {
-                js! {console.error("Building geometry generation error", @{reason})};
+                web_sys::console::error_1(&JsValue::from_str(&format!("Building geometry generation error: {:?}", reason)));
             }
         };
     }
 
     fn on_building_destructed(&mut self, id: BuildingID, _world: &mut World) {
-        let unset_op: ::stdweb::Object = Some(("$unset", vec![id.as_raw_string()]))
-            .into_iter()
-            .collect::<HashMap<_, _>>()
-            .into();
-        let material_unsets: ::stdweb::Object = ALL_MATERIALS
-            .iter()
-            .map(|material| (material.to_string(), unset_op.clone()))
-            .collect::<HashMap<_, _>>()
-            .into();
-        let prop_unsets: ::stdweb::Object = ALL_PROP_TYPES
-            .iter()
-            .map(|prop_type| (prop_type.to_string(), unset_op.clone()))
-            .collect::<HashMap<_, _>>()
-            .into();
-        js! {
-            window.cbReactApp.boundSetState(oldState => update(oldState, {
-                landUse: {rendering: {
-                    buildingMeshes: @{material_unsets},
-                    buildingProps: @{prop_unsets}
-                }},
-                households: {buildingPositions: {"$unset": [@{Serde(id)}]}}
-            }));
+        let id_str = id.as_raw_string();
+        let mut unset_op: HashMap<String, JsValue> = HashMap::new();
+        let unset_arr = js_sys::Array::new();
+        unset_arr.push(&JsValue::from_str(&id_str));
+        unset_op.insert("$unset".to_string(), unset_arr.into());
+
+        let mut material_unsets: HashMap<String, HashMap<String, JsValue>> = HashMap::new();
+        for material in ALL_MATERIALS.iter() {
+            material_unsets.insert(material.to_string(), unset_op.clone());
+        }
+
+        let mut prop_unsets: HashMap<String, HashMap<String, JsValue>> = HashMap::new();
+        for prop_type in ALL_PROP_TYPES.iter() {
+            prop_unsets.insert(prop_type.to_string(), unset_op.clone());
+        }
+
+        let id_val = serde_wasm_bindgen::to_value(&id).unwrap();
+
+        // Build update object using js_sys::Object + Reflect::set (JsValue doesn't implement Serialize)
+        let update_obj = Object::new();
+        let land_use_obj = Object::new();
+        let rendering_obj = Object::new();
+
+        // buildingMeshes
+        let building_meshes_obj = Object::new();
+        for (material, unset_op) in material_unsets {
+            let inner_obj = Object::new();
+            for (key, val) in unset_op {
+                let _ = Reflect::set(&inner_obj, &JsValue::from_str(&key), &val);
+            }
+            let _ = Reflect::set(&building_meshes_obj, &JsValue::from_str(&material), &inner_obj);
+        }
+        let _ = Reflect::set(&rendering_obj, &JsValue::from_str("buildingMeshes"), &building_meshes_obj);
+
+        // buildingProps
+        let building_props_obj = Object::new();
+        for (prop_type, unset_op) in prop_unsets {
+            let inner_obj = Object::new();
+            for (key, val) in unset_op {
+                let _ = Reflect::set(&inner_obj, &JsValue::from_str(&key), &val);
+            }
+            let _ = Reflect::set(&building_props_obj, &JsValue::from_str(&prop_type), &inner_obj);
+        }
+        let _ = Reflect::set(&rendering_obj, &JsValue::from_str("buildingProps"), &building_props_obj);
+
+        let _ = Reflect::set(&land_use_obj, &JsValue::from_str("rendering"), &rendering_obj);
+        let _ = Reflect::set(&update_obj, &JsValue::from_str("landUse"), &land_use_obj);
+
+        // households
+        let households_obj = Object::new();
+        let building_positions_obj = Object::new();
+        let building_positions_inner = Object::new();
+        let unset_arr = js_sys::Array::new();
+        unset_arr.push(&id_val);
+        let _ = Reflect::set(&building_positions_inner, &JsValue::from_str("$unset"), &unset_arr);
+        let _ = Reflect::set(&building_positions_obj, &JsValue::from_str("buildingPositions"), &building_positions_inner);
+        let _ = Reflect::set(&households_obj, &JsValue::from_str("buildingPositions"), &building_positions_obj);
+        let _ = Reflect::set(&update_obj, &JsValue::from_str("households"), &households_obj);
+
+        let window = web_sys::window().expect("no global `window` exists");
+        if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+            if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                if let Ok(set_state_fn) = set_state.dyn_into::<js_sys::Function>() {
+                    let _ = set_state_fn.call1(&react_app, &update_obj);
+                }
+            }
         }
     }
 
@@ -169,15 +240,27 @@ impl LandUseUI for BrowserLandUseUI {
         households: &CVec<HouseholdID>,
         _world: &mut World,
     ) {
-        js! {
-            window.cbReactApp.boundSetState(oldState => update(oldState, {
-                households: {
-                    inspectedBuildingState: {"$set": {
-                        households: @{Serde(households)},
-                        style: @{Serde(style)},
-                    }}
+        let households_val = serde_wasm_bindgen::to_value(households).unwrap();
+        let style_val = serde_wasm_bindgen::to_value(&style).unwrap();
+
+        // Build update object using js_sys::Object + Reflect::set (JsValue doesn't implement Serialize)
+        let update_obj = Object::new();
+        let households_obj = Object::new();
+        let inspected_building_state_obj = Object::new();
+        let set_obj = Object::new();
+        let _ = Reflect::set(&set_obj, &JsValue::from_str("households"), &households_val);
+        let _ = Reflect::set(&set_obj, &JsValue::from_str("style"), &style_val);
+        let _ = Reflect::set(&inspected_building_state_obj, &JsValue::from_str("$set"), &set_obj);
+        let _ = Reflect::set(&households_obj, &JsValue::from_str("inspectedBuildingState"), &inspected_building_state_obj);
+        let _ = Reflect::set(&update_obj, &JsValue::from_str("households"), &households_obj);
+
+        let window = web_sys::window().expect("no global `window` exists");
+        if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+            if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                if let Ok(set_state_fn) = set_state.dyn_into::<js_sys::Function>() {
+                    let _ = set_state_fn.call1(&react_app, &update_obj);
                 }
-            }));
+            }
         }
     }
 }

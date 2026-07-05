@@ -3,6 +3,10 @@ use compact::CVec;
 use std::collections::HashMap;
 use descartes::LinePath;
 use michelangelo::{MeshGrouper, Instance};
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsValue;
+use web_sys::wasm_bindgen::JsCast;
+use js_sys::Reflect;
 use browser_utils::{FrameListener, FrameListenerID, flatten_instances, updated_groups_to_js};
 
 #[derive(Compact, Clone)]
@@ -67,32 +71,44 @@ impl FrameListener for BrowserTransportUI {
             car_instances.extend_from_slice(lane_instances);
         }
 
-        let car_instances_js: ::stdweb::web::TypedArray<f32> =
-            flatten_instances(&car_instances).into();
+        let car_instances_js = js_sys::Float32Array::from(flatten_instances(&car_instances));
 
-        js! {
-            window.cbReactApp.boundSetState(oldState => update(oldState, {
-                transport: {rendering: {
-                    carInstances: {"$set": @{car_instances_js}}
-                }}
-            }))
+        // Build the update object using js_sys::Object + Reflect::set
+        let update_obj = js_sys::Object::new();
+
+        let transport_obj = js_sys::Object::new();
+        let rendering_obj = js_sys::Object::new();
+        let car_instances_obj = js_sys::Object::new();
+
+        let _ = Reflect::set(&car_instances_obj, &JsValue::from_str("$set"), &car_instances_js);
+        let _ = Reflect::set(&rendering_obj, &JsValue::from_str("carInstances"), &car_instances_obj);
+        let _ = Reflect::set(&transport_obj, &JsValue::from_str("rendering"), &rendering_obj);
+        let _ = Reflect::set(&update_obj, &JsValue::from_str("transport"), &transport_obj);
+
+        let window = web_sys::window().expect("no global `window` exists");
+        if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+            if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                if set_state.is_function() {
+                    let set_state_fn = set_state.dyn_into::<js_sys::Function>().unwrap();
+                    let _ = set_state_fn.call1(&react_app, &update_obj);
+                }
+            }
         }
 
-        use ::stdweb::unstable::TryInto;
-
-        let car_color_vals: Vec<::stdweb::Value> = js! {
-            return require("../../../src/colors").default.carColors;
+        // Get car colors from JavaScript
+        if let Some(colors_module) = js_sys::eval("require('../../../src/colors').default.carColors").ok() {
+            if let Ok(car_color_array) = colors_module.dyn_into::<js_sys::Array>() {
+                self.car_colors = car_color_array
+                    .iter()
+                    .map(|color_val| {
+                        let color: Vec<f64> = color_val.unchecked_into::<js_sys::Array>().iter()
+                            .map(|v| v.as_f64().unwrap_or(0.0))
+                            .collect();
+                        [color[0] as f32, color[1] as f32, color[2] as f32]
+                    })
+                    .collect();
+            }
         }
-        .try_into()
-        .unwrap();
-
-        self.car_colors = car_color_vals
-            .into_iter()
-            .map(|color_val| {
-                let color: Vec<f64> = color_val.try_into().unwrap();
-                [color[0] as f32, color[1] as f32, color[2] as f32]
-            })
-            .collect();
     }
 }
 
@@ -108,58 +124,85 @@ impl TransportUI for BrowserTransportUI {
         _world: &mut World,
     ) {
         use ::transport::ui::{lane_mesh, marker_mesh, switch_marker_gap_mesh};
+
+        // Build the update object using js_sys::Object + Reflect::set
+        let update_obj = js_sys::Object::new();
+        let transport_obj = js_sys::Object::new();
+        let rendering_obj = js_sys::Object::new();
+
         if is_switch {
             let updated_lane_marker_gaps_groups = self
                 .lane_marker_gaps_grouper
                 .update(None, Some((id, switch_marker_gap_mesh(lane_path))));
 
-            js! {
-                window.cbReactApp.boundSetState(oldState => update(oldState, {
-                    transport: {rendering: {
-                        laneMarkerGapGroups: {
-                            "$add": @{updated_groups_to_js(
-                                updated_lane_marker_gaps_groups
-                            )}
-                        }
-                    }}
-                }));
-            }
+            let lane_marker_gap_groups_obj = js_sys::Object::new();
+            let _ = Reflect::set(
+                &lane_marker_gap_groups_obj,
+                &JsValue::from_str("$add"),
+                &updated_groups_to_js(updated_lane_marker_gaps_groups),
+            );
+            let _ = Reflect::set(
+                &rendering_obj,
+                &JsValue::from_str("laneMarkerGapGroups"),
+                &lane_marker_gap_groups_obj,
+            );
         } else {
             let mesh = lane_mesh(lane_path);
             let updated_asphalt_groups = self.asphalt_grouper.update(None, Some((id, mesh)));
 
             if on_intersection {
-                js! {
-                    window.cbReactApp.boundSetState(oldState => update(oldState, {
-                        transport: {rendering: {
-                            laneAsphaltGroups: {
-                                "$add": @{updated_groups_to_js(
-                                    updated_asphalt_groups
-                                )}
-                            }
-                        }}
-                    }));
-                }
+                let asphalt_groups_obj = js_sys::Object::new();
+                let _ = Reflect::set(
+                    &asphalt_groups_obj,
+                    &JsValue::from_str("$add"),
+                    &updated_groups_to_js(updated_asphalt_groups),
+                );
+                let _ = Reflect::set(
+                    &rendering_obj,
+                    &JsValue::from_str("laneAsphaltGroups"),
+                    &asphalt_groups_obj,
+                );
             } else {
                 let marker_meshes = marker_mesh(lane_path);
                 let updated_lane_marker_groups = self
                     .lane_marker_grouper
                     .update(None, Some((id, marker_meshes.0 + marker_meshes.1)));
-                js! {
-                    window.cbReactApp.boundSetState(oldState => update(oldState, {
-                        transport: {rendering: {
-                            laneAsphaltGroups: {
-                                "$add": @{updated_groups_to_js(
-                                    updated_asphalt_groups
-                                )}
-                            },
-                            laneMarkerGroups: {
-                                "$add": @{updated_groups_to_js(
-                                    updated_lane_marker_groups
-                                )}
-                            }
-                        }}
-                    }));
+
+                let asphalt_groups_obj = js_sys::Object::new();
+                let _ = Reflect::set(
+                    &asphalt_groups_obj,
+                    &JsValue::from_str("$add"),
+                    &updated_groups_to_js(updated_asphalt_groups),
+                );
+                let _ = Reflect::set(
+                    &rendering_obj,
+                    &JsValue::from_str("laneAsphaltGroups"),
+                    &asphalt_groups_obj,
+                );
+
+                let marker_groups_obj = js_sys::Object::new();
+                let _ = Reflect::set(
+                    &marker_groups_obj,
+                    &JsValue::from_str("$add"),
+                    &updated_groups_to_js(updated_lane_marker_groups),
+                );
+                let _ = Reflect::set(
+                    &rendering_obj,
+                    &JsValue::from_str("laneMarkerGroups"),
+                    &marker_groups_obj,
+                );
+            }
+        };
+
+        let _ = Reflect::set(&transport_obj, &JsValue::from_str("rendering"), &rendering_obj);
+        let _ = Reflect::set(&update_obj, &JsValue::from_str("transport"), &transport_obj);
+
+        let window = web_sys::window().expect("no global `window` exists");
+        if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+            if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                if set_state.is_function() {
+                    let set_state_fn = set_state.dyn_into::<js_sys::Function>().unwrap();
+                    let _ = set_state_fn.call1(&react_app, &update_obj);
                 }
             }
         }
@@ -172,53 +215,79 @@ impl TransportUI for BrowserTransportUI {
         on_intersection: bool,
         _world: &mut World,
     ) {
+        // Build the update object using js_sys::Object + Reflect::set
+        let update_obj = js_sys::Object::new();
+        let transport_obj = js_sys::Object::new();
+        let rendering_obj = js_sys::Object::new();
+
         if is_switch {
             let updated_lane_marker_gaps_groups =
                 self.lane_marker_gaps_grouper.update(Some(id), None);
 
-            js! {
-                window.cbReactApp.boundSetState(oldState => update(oldState, {
-                    transport: {rendering: {
-                        laneMarkerGapGroups: {
-                            "$add": @{updated_groups_to_js(
-                                updated_lane_marker_gaps_groups
-                            )}
-                        }
-                    }}
-                }));
-            }
+            let lane_marker_gap_groups_obj = js_sys::Object::new();
+            let _ = Reflect::set(
+                &lane_marker_gap_groups_obj,
+                &JsValue::from_str("$add"),
+                &updated_groups_to_js(updated_lane_marker_gaps_groups),
+            );
+            let _ = Reflect::set(
+                &rendering_obj,
+                &JsValue::from_str("laneMarkerGapGroups"),
+                &lane_marker_gap_groups_obj,
+            );
         } else {
             let updated_asphalt_groups = self.asphalt_grouper.update(Some(id), None);
 
             if on_intersection {
-                js! {
-                    window.cbReactApp.boundSetState(oldState => update(oldState, {
-                        transport: {rendering: {
-                            laneAsphaltGroups: {
-                                "$add": @{updated_groups_to_js(
-                                    updated_asphalt_groups
-                                )}
-                            }
-                        }}
-                    }));
-                }
+                let asphalt_groups_obj = js_sys::Object::new();
+                let _ = Reflect::set(
+                    &asphalt_groups_obj,
+                    &JsValue::from_str("$add"),
+                    &updated_groups_to_js(updated_asphalt_groups),
+                );
+                let _ = Reflect::set(
+                    &rendering_obj,
+                    &JsValue::from_str("laneAsphaltGroups"),
+                    &asphalt_groups_obj,
+                );
             } else {
                 let updated_lane_marker_groups = self.lane_marker_grouper.update(Some(id), None);
-                js! {
-                    window.cbReactApp.boundSetState(oldState => update(oldState, {
-                        transport: {rendering: {
-                            laneAsphaltGroups: {
-                                "$add": @{updated_groups_to_js(
-                                    updated_asphalt_groups
-                                )}
-                            },
-                            laneMarkerGroups: {
-                                "$add": @{updated_groups_to_js(
-                                    updated_lane_marker_groups
-                                )}
-                            }
-                        }}
-                    }));
+
+                let asphalt_groups_obj = js_sys::Object::new();
+                let _ = Reflect::set(
+                    &asphalt_groups_obj,
+                    &JsValue::from_str("$add"),
+                    &updated_groups_to_js(updated_asphalt_groups),
+                );
+                let _ = Reflect::set(
+                    &rendering_obj,
+                    &JsValue::from_str("laneAsphaltGroups"),
+                    &asphalt_groups_obj,
+                );
+
+                let marker_groups_obj = js_sys::Object::new();
+                let _ = Reflect::set(
+                    &marker_groups_obj,
+                    &JsValue::from_str("$add"),
+                    &updated_groups_to_js(updated_lane_marker_groups),
+                );
+                let _ = Reflect::set(
+                    &rendering_obj,
+                    &JsValue::from_str("laneMarkerGroups"),
+                    &marker_groups_obj,
+                );
+            }
+        };
+
+        let _ = Reflect::set(&transport_obj, &JsValue::from_str("rendering"), &rendering_obj);
+        let _ = Reflect::set(&update_obj, &JsValue::from_str("transport"), &transport_obj);
+
+        let window = web_sys::window().expect("no global `window` exists");
+        if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+            if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                if set_state.is_function() {
+                    let set_state_fn = set_state.dyn_into::<js_sys::Function>().unwrap();
+                    let _ = set_state_fn.call1(&react_app, &update_obj);
                 }
             }
         }

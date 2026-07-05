@@ -57,7 +57,7 @@ export function PlanningMenu(
     });
 
     return <ToToolPortal>
-        {(currentProject || Object.keys(state.planning.projects).length > 0)
+        {(currentProject || (state.planning && state.planning.projects && Object.keys(state.planning.projects).length > 0))
             ? <Select
                 style={{ width: 180 }}
                 showSearch={true}
@@ -65,7 +65,7 @@ export function PlanningMenu(
                 optionFilterProp="children"
                 notFoundContent="No ongoing projects"
                 onChange={setCurrentProject}
-                value={state.planning.projects[currentProject] ? currentProject : (currentProject ? "Opening..." : undefined)}
+                value={state.planning && state.planning.projects && state.planning.projects[currentProject] ? currentProject : (currentProject ? "Opening..." : undefined)}
                 dropdownRender={menu => (
                     <div>
                         <div style={{ padding: '8px', cursor: 'pointer' }} onClick={startNewProject}>
@@ -75,7 +75,7 @@ export function PlanningMenu(
                         {menu}
                     </div>
                 )}
-            >{Object.keys(state.planning.projects).map(projectId =>
+            >{state.planning && state.planning.projects && Object.keys(state.planning.projects).map(projectId =>
                 <Option value={projectId}>Project '{projectId.slice(0, 3).toUpperCase()}'</Option>
             )}</Select>
             : <Button type="primary" onClick={startNewProject}>Start new project</Button>}
@@ -85,8 +85,8 @@ export function PlanningMenu(
 
         <Toolbar id="planning-history-toolbar"
             options={{
-                undo: { description: "Undo", disabled: !state.planning.projects[currentProject] || !state.planning.projects[currentProject].undoable_history.length },
-                redo: { description: "Redo", disabled: !state.planning.projects[currentProject] || !state.planning.projects[currentProject].redoable_history.length },
+                undo: { description: "Undo", disabled: !state.planning || !state.planning.projects || !state.planning.projects[currentProject] || !state.planning.projects[currentProject].undoable_history.length },
+                redo: { description: "Redo", disabled: !state.planning || !state.planning.projects || !state.planning.projects[currentProject] || !state.planning.projects[currentProject].redoable_history.length },
             }}
             onChange={value => value == "undo" ? undo : redo}
         />

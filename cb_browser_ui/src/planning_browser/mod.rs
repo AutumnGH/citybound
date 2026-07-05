@@ -1,4 +1,10 @@
-use stdweb::serde::Serde;
+use wasm_bindgen::JsValue;
+use wasm_bindgen::prelude::*;
+use web_sys::wasm_bindgen::JsCast;
+use js_sys::Reflect;
+use serde::{Serialize, Deserialize};
+use serde_json;
+use serde_wasm_bindgen;
 use kay::{World, Actor, External, ActorSystem, TypedID};
 use compact::{CHashMap};
 use std::collections::HashMap;
@@ -13,125 +19,142 @@ use cb_planning::plan_manager::ui::{PlanningUI, PlanningUIID};
 use planning::{CBPlanningLogic, CBPlanManagerID, CBGestureIntent, CBPrototypeKind};
 use land_use::zone_planning::{LandUse, LAND_USES, ZoneIntent, ZoneConfig};
 use browser_utils::{updated_groups_to_js, to_js_mesh, FrameListener, FrameListenerID};
+use crate::SYSTEM;
 
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-use stdweb::js_export;
-use SYSTEM;
-
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+#[wasm_bindgen]
 pub fn start_new_gesture(
-    project_id: Serde<ProjectID>,
-    gesture_id: Serde<GestureID>,
-    intent: Serde<CBGestureIntent>,
+    project_id: JsValue,
+    gesture_id: JsValue,
+    intent: JsValue,
 ) {
+    let project_id: ProjectID = serde_wasm_bindgen::from_value(project_id).unwrap();
+    let gesture_id: GestureID = serde_wasm_bindgen::from_value(gesture_id).unwrap();
+    let intent: CBGestureIntent = serde_wasm_bindgen::from_value(intent).unwrap();
+
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
     CBPlanManagerID::global_first(world).start_new_gesture(
-        project_id.0,
-        gesture_id.0,
-        intent.0,
+        project_id,
+        gesture_id,
+        intent,
         world,
     )
 }
 
 use descartes::{Corner};
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+#[wasm_bindgen]
 pub fn with_control_point_added(
-    intent: Serde<CBGestureIntent>,
-    point: Serde<P2>,
+    intent: JsValue,
+    point: JsValue,
     add_to_end: bool,
-) -> Serde<CBGestureIntent> {
-    Serde(match intent.0 {
+) -> JsValue {
+    let intent: CBGestureIntent = serde_wasm_bindgen::from_value(intent).unwrap();
+    let point: P2 = serde_wasm_bindgen::from_value(point).unwrap();
+
+    let result = match intent {
         CBGestureIntent::Road(road_intent) => CBGestureIntent::Road(RoadIntent {
             path: road_intent
                 .path
-                .with_corner_added(add_to_end, Corner::new(point.0, None, None)),
+                .with_corner_added(add_to_end, Corner::new(point, None, None)),
             ..road_intent
         }),
         CBGestureIntent::Zone(zone_intent) => CBGestureIntent::Zone(ZoneIntent {
             boundary: zone_intent
                 .boundary
-                .with_corner_added(add_to_end, Corner::new(point.0, None, None)),
+                .with_corner_added(add_to_end, Corner::new(point, None, None)),
             ..zone_intent
         }),
         other => other,
-    })
+    };
+
+    serde_wasm_bindgen::to_value(&result).unwrap()
 }
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+#[wasm_bindgen]
 pub fn set_intent(
-    project_id: Serde<ProjectID>,
-    gesture_id: Serde<GestureID>,
-    intent: Serde<CBGestureIntent>,
+    project_id: JsValue,
+    gesture_id: JsValue,
+    intent: JsValue,
     commit: bool,
 ) {
+    let project_id: ProjectID = serde_wasm_bindgen::from_value(project_id).unwrap();
+    let gesture_id: GestureID = serde_wasm_bindgen::from_value(gesture_id).unwrap();
+    let intent: CBGestureIntent = serde_wasm_bindgen::from_value(intent).unwrap();
+
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
     CBPlanManagerID::global_first(world).set_intent(
-        project_id.0,
-        gesture_id.0,
-        intent.0,
+        project_id,
+        gesture_id,
+        intent,
         commit,
         world,
     )
 }
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
-pub fn undo(project_id: Serde<ProjectID>) {
+#[wasm_bindgen]
+pub fn undo(project_id: JsValue) {
+    let project_id: ProjectID = serde_wasm_bindgen::from_value(project_id).unwrap();
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
-    CBPlanManagerID::global_first(world).undo(project_id.0, world)
+    CBPlanManagerID::global_first(world).undo(project_id, world)
 }
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
-pub fn redo(project_id: Serde<ProjectID>) {
+#[wasm_bindgen]
+pub fn redo(project_id: JsValue) {
+    let project_id: ProjectID = serde_wasm_bindgen::from_value(project_id).unwrap();
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
-    CBPlanManagerID::global_first(world).redo(project_id.0, world)
+    CBPlanManagerID::global_first(world).redo(project_id, world)
 }
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
-pub fn implement_project(project_id: Serde<ProjectID>) {
+#[wasm_bindgen]
+pub fn implement_project(project_id: JsValue) {
+    let project_id: ProjectID = serde_wasm_bindgen::from_value(project_id).unwrap();
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
-    CBPlanManagerID::global_first(world).implement(project_id.0, world);
+    CBPlanManagerID::global_first(world).implement(project_id, world);
 }
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
-pub fn start_new_project(project_id: Serde<ProjectID>) {
+#[wasm_bindgen]
+pub fn start_new_project(project_id: JsValue) {
+    let project_id: ProjectID = serde_wasm_bindgen::from_value(project_id).unwrap();
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
-    CBPlanManagerID::global_first(world).start_new_project(project_id.0, world);
+    CBPlanManagerID::global_first(world).start_new_project(project_id, world);
 }
 
 use transport::transport_planning::{RoadIntent, RoadLaneConfig};
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
-pub fn new_road_intent(n_lanes_forward: usize, n_lanes_backward: usize) -> Serde<RoadIntent> {
-    Serde(RoadIntent::new(
+#[wasm_bindgen]
+pub fn new_road_intent(n_lanes_forward: usize, n_lanes_backward: usize) -> JsValue {
+    let intent = RoadIntent::new(
         vec![],
         RoadLaneConfig {
             n_lanes_forward: n_lanes_forward as u8,
             n_lanes_backward: n_lanes_backward as u8,
         },
-    ))
+    );
+    serde_wasm_bindgen::to_value(&intent).unwrap()
 }
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
-pub fn new_zone_intent(new_land_use: Serde<LandUse>) -> Serde<ZoneIntent> {
-    Serde(ZoneIntent {
+#[wasm_bindgen]
+pub fn new_zone_intent(new_land_use: JsValue) -> JsValue {
+    let new_land_use: LandUse = serde_wasm_bindgen::from_value(new_land_use).unwrap();
+    let intent = ZoneIntent {
         boundary: EditArcLinePath::new(
             vec![],
             ResolutionStrategy::AssumeLines,
             Closedness::AlwaysClosed,
         ),
         config: ZoneConfig {
-            land_use: new_land_use.0,
+            land_use: new_land_use,
             max_height: None,
             set_back: None,
         },
-    })
+    };
+    serde_wasm_bindgen::to_value(&intent).unwrap()
 }
 
 #[derive(Compact, Clone)]
@@ -207,12 +230,33 @@ impl BrowserPlanningUI {
     pub fn spawn(id: BrowserPlanningUIID, _world: &mut World) -> BrowserPlanningUI {
         {
             for (name, mesh) in static_meshes() {
-                js! {
-                    window.cbReactApp.boundSetState(oldState => update(oldState, {
-                        planning: {rendering: {staticMeshes: {
-                            [@{name}]: {"$set": @{to_js_mesh(&mesh)}}
-                        }}}
-                    }));
+                let mesh_js = to_js_mesh(&mesh);
+
+                // Build the update object manually since mesh_js is JsValue
+                let static_meshes_obj = js_sys::Object::new();
+                let mesh_set_obj = js_sys::Object::new();
+                Reflect::set(&mesh_set_obj, &JsValue::from_str("$set"), &mesh_js).unwrap();
+                Reflect::set(&static_meshes_obj, &JsValue::from_str(name), &mesh_set_obj).unwrap();
+
+                let rendering_obj = js_sys::Object::new();
+                Reflect::set(&rendering_obj, &JsValue::from_str("staticMeshes"), &static_meshes_obj).unwrap();
+
+                let planning_obj = js_sys::Object::new();
+                Reflect::set(&planning_obj, &JsValue::from_str("rendering"), &rendering_obj).unwrap();
+
+                let update_obj = js_sys::Object::new();
+                Reflect::set(&update_obj, &JsValue::from_str("planning"), &planning_obj).unwrap();
+
+                let window = web_sys::window().expect("no global `window` exists");
+                let cb_react_app_result = Reflect::get(&window, &JsValue::from_str("cbReactApp"));
+                if let Ok(react_app) = cb_react_app_result {
+                    let set_state_result = Reflect::get(&react_app, &JsValue::from_str("boundSetState"));
+                    if let Ok(set_state) = set_state_result {
+                        if set_state.is_function() {
+                            let set_state_fn: js_sys::Function = set_state.dyn_into().unwrap();
+                            let _ = set_state_fn.call1(&react_app, &update_obj);
+                        }
+                    }
                 }
             }
         }
@@ -244,8 +288,6 @@ impl BrowserPlanningUI {
 
 impl FrameListener for BrowserPlanningUI {
     fn on_frame(&mut self, world: &mut World) {
-        use stdweb::unstable::TryInto;
-
         CBPlanManagerID::global_first(world).get_all_plans(
             self.id_as(),
             self.master_plan.as_known_state(),
@@ -256,20 +298,32 @@ impl FrameListener for BrowserPlanningUI {
             world,
         );
 
-        let maybe_current_project_id: Result<Serde<ProjectID>, _> = js! {
-            return (window.cbReactApp.state.uiMode == "planning" &&
-                window.cbReactApp.state.planning.currentProject);
-        }
-        .try_into();
-        if let Ok(Serde(current_project_id)) = maybe_current_project_id {
-            if !self.awaiting_preview_update {
-                CBPlanManagerID::global_first(world).get_project_preview_update(
-                    self.id_as(),
-                    current_project_id,
-                    self.result_preview.as_known_state(),
-                    world,
-                );
-                self.awaiting_preview_update = true;
+        let window = web_sys::window().expect("no global `window` exists");
+        let cb_react_app = Reflect::get(&window, &JsValue::from_str("cbReactApp")).expect("no cbReactApp");
+
+        let state = Reflect::get(&cb_react_app, &JsValue::from_str("state")).ok();
+        let ui_mode = state.as_ref()
+            .and_then(|s| Reflect::get(s, &JsValue::from_str("uiMode")).ok())
+            .and_then(|v| v.as_string())
+            .unwrap_or_default();
+
+        let current_project = state.as_ref()
+            .and_then(|s| Reflect::get(s, &JsValue::from_str("planning")).ok())
+            .and_then(|p| Reflect::get(&p, &JsValue::from_str("currentProject")).ok());
+
+        if ui_mode == "planning" {
+            if let Some(current_project_js) = current_project {
+                if !self.awaiting_preview_update {
+                    if let Ok(current_project_id) = serde_wasm_bindgen::from_value::<ProjectID>(current_project_js) {
+                        CBPlanManagerID::global_first(world).get_project_preview_update(
+                            self.id_as(),
+                            current_project_id,
+                            self.result_preview.as_known_state(),
+                            world,
+                        );
+                        self.awaiting_preview_update = true;
+                    }
+                }
             }
         }
     }
@@ -284,60 +338,124 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
     ) {
         if !master_update.is_empty() {
             self.master_plan.apply_update(master_update);
-            js! {
-                window.cbReactApp.boundSetState(oldState => update(oldState, {
-                    planning: {
-                        master: {"$set": @{Serde(&self.master_plan)}},
+
+            let update_obj = serde_json::json!({
+                "planning": {
+                    "master": { "$set": self.master_plan }
+                }
+            });
+            let update_obj = serde_wasm_bindgen::to_value(&update_obj).unwrap();
+
+            let window = web_sys::window().expect("no global `window` exists");
+            let cb_react_app_result = Reflect::get(&window, &JsValue::from_str("cbReactApp"));
+            if let Ok(react_app) = cb_react_app_result {
+                let set_state_result = Reflect::get(&react_app, &JsValue::from_str("boundSetState"));
+                if let Ok(set_state) = set_state_result {
+                    if set_state.is_function() {
+                        let set_state_fn: js_sys::Function = set_state.dyn_into().unwrap();
+                        let _ = set_state_fn.call1(&react_app, &update_obj);
                     }
-                }));
-                console.log("Got master plan update");
+                }
             }
+            web_sys::console::log_1(&JsValue::from_str("Got master plan update"));
         }
+
         for (project_id, project_update) in project_updates.pairs() {
             match project_update {
                 ProjectUpdate::None => {}
                 ProjectUpdate::ChangedOngoing(new_ongoing) => {
-                    js! {
-                        window.cbReactApp.boundSetState(oldState => update(oldState, {
-                            planning: {
-                                projects: {
-                                    [@{Serde(*project_id)}]: {
-                                        ongoing: {"$set": @{Serde(new_ongoing)}}
-                                    }
-                                }
+                    // Build the update object manually since project_id is a JsValue type
+                    let project_id_val = serde_wasm_bindgen::to_value(project_id).unwrap();
+                    let ongoing_val = serde_wasm_bindgen::to_value(new_ongoing).unwrap();
+
+                    let project_update = js_sys::Object::new();
+                    Reflect::set(&project_update, &JsValue::from_str("$set"), &ongoing_val).unwrap();
+
+                    let projects_update = js_sys::Object::new();
+                    Reflect::set(&projects_update, &project_id_val, &project_update).unwrap();
+
+                    let planning_update = js_sys::Object::new();
+                    Reflect::set(&planning_update, &JsValue::from_str("projects"), &projects_update).unwrap();
+
+                    let update_obj = js_sys::Object::new();
+                    Reflect::set(&update_obj, &JsValue::from_str("planning"), &planning_update).unwrap();
+
+                    let window = web_sys::window().expect("no global `window` exists");
+                    let cb_react_app_result = Reflect::get(&window, &JsValue::from_str("cbReactApp"));
+                    if let Ok(react_app) = cb_react_app_result {
+                        let set_state_result = Reflect::get(&react_app, &JsValue::from_str("boundSetState"));
+                        if let Ok(set_state) = set_state_result {
+                            if set_state.is_function() {
+                                let set_state_fn: js_sys::Function = set_state.dyn_into().unwrap();
+                                let _ = set_state_fn.call1(&react_app, &update_obj);
                             }
-                        }));
-                        console.log("Changed ongoing project");
+                        }
                     }
+                    web_sys::console::log_1(&JsValue::from_str("Changed ongoing project"));
+
                     self.projects
                         .get_mut(project_id)
                         .expect("Should already have project")
                         .set_ongoing_step(new_ongoing.clone());
                 }
                 ProjectUpdate::ChangedCompletely(new_project) => {
-                    js! {
-                        window.cbReactApp.boundSetState(oldState => update(oldState, {
-                            planning: {
-                                projects: {
-                                    [@{Serde(*project_id)}]: {"$set": @{Serde(new_project)}}
-                                }
+                    // Build the update object manually since project_id is a JsValue type
+                    let project_id_val = serde_wasm_bindgen::to_value(project_id).unwrap();
+                    let project_val = serde_wasm_bindgen::to_value(new_project).unwrap();
+
+                    let project_update = js_sys::Object::new();
+                    Reflect::set(&project_update, &JsValue::from_str("$set"), &project_val).unwrap();
+
+                    let projects_update = js_sys::Object::new();
+                    Reflect::set(&projects_update, &project_id_val, &project_update).unwrap();
+
+                    let planning_update = js_sys::Object::new();
+                    Reflect::set(&planning_update, &JsValue::from_str("projects"), &projects_update).unwrap();
+
+                    let update_obj = js_sys::Object::new();
+                    Reflect::set(&update_obj, &JsValue::from_str("planning"), &planning_update).unwrap();
+
+                    let window = web_sys::window().expect("no global `window` exists");
+                    let cb_react_app_result = Reflect::get(&window, &JsValue::from_str("cbReactApp"));
+                    if let Ok(react_app) = cb_react_app_result {
+                        let set_state_result = Reflect::get(&react_app, &JsValue::from_str("boundSetState"));
+                        if let Ok(set_state) = set_state_result {
+                            if set_state.is_function() {
+                                let set_state_fn: js_sys::Function = set_state.dyn_into().unwrap();
+                                let _ = set_state_fn.call1(&react_app, &update_obj);
                             }
-                        }));
-                        console.log("Replaced ongoing project");
+                        }
                     }
+                    web_sys::console::log_1(&JsValue::from_str("Replaced ongoing project"));
                     self.projects.insert(*project_id, new_project.clone());
                 }
                 ProjectUpdate::Removed => {
-                    js! {
-                       window.cbReactApp.boundSetState(oldState => update(oldState, {
-                           planning: {
-                               projects: {
-                                   "$unset": [@{Serde(*project_id)}]
-                               }
-                           }
-                       }));
-                       console.log("Removed ongoing project");
+                    let project_id_val = serde_wasm_bindgen::to_value(project_id).unwrap();
+                    let unset_arr = js_sys::Array::new();
+                    unset_arr.push(&project_id_val);
+
+                    // Build the update object manually since we need to use JsValue in the structure
+                    let projects_update = js_sys::Object::new();
+                    Reflect::set(&projects_update, &JsValue::from_str("$unset"), &unset_arr).unwrap();
+
+                    let planning_update = js_sys::Object::new();
+                    Reflect::set(&planning_update, &JsValue::from_str("projects"), &projects_update).unwrap();
+
+                    let update_obj = js_sys::Object::new();
+                    Reflect::set(&update_obj, &JsValue::from_str("planning"), &planning_update).unwrap();
+
+                    let window = web_sys::window().expect("no global `window` exists");
+                    let cb_react_app_result = Reflect::get(&window, &JsValue::from_str("cbReactApp"));
+                    if let Ok(react_app) = cb_react_app_result {
+                        let set_state_result = Reflect::get(&react_app, &JsValue::from_str("boundSetState"));
+                        if let Ok(set_state) = set_state_result {
+                            if set_state.is_function() {
+                                let set_state_fn: js_sys::Function = set_state.dyn_into().unwrap();
+                                let _ = set_state_fn.call1(&react_app, &update_obj);
+                            }
+                        }
                     }
+                    web_sys::console::log_1(&JsValue::from_str("Removed ongoing project"));
                     self.projects.remove(project_id);
                 }
             }
@@ -524,45 +642,33 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
                 lanes_to_construct_marker_gaps_add,
             );
 
-        let updated_zones_all_groups: ::stdweb::Object = self
-            .zone_groupers
-            .iter_mut()
-            .map(|(land_use, grouper)| {
-                let rem = zones_rem
-                    .remove(land_use)
-                    .expect("Should have land use removes");
-                let add = zones_add
-                    .remove(land_use)
-                    .expect("Should have land use adds");
-                let updated_groups_js = updated_groups_to_js(grouper.update(rem, add));
-                let add_op: ::stdweb::Object = Some(("$add", updated_groups_js))
-                    .into_iter()
-                    .collect::<HashMap<_, _>>()
-                    .into();
-                (land_use.to_string(), add_op)
-            })
-            .collect::<HashMap<_, _>>()
-            .into();
+        let mut updated_zones_all_groups: HashMap<String, HashMap<String, JsValue>> = HashMap::new();
+        for (land_use, grouper) in self.zone_groupers.iter_mut() {
+            let rem = zones_rem
+                .remove(land_use)
+                .expect("Should have land use removes");
+            let add = zones_add
+                .remove(land_use)
+                .expect("Should have land use adds");
+            let updated_groups_js = updated_groups_to_js(grouper.update(rem, add));
+            let mut add_op: HashMap<String, JsValue> = HashMap::new();
+            add_op.insert("$add".to_string(), updated_groups_js);
+            updated_zones_all_groups.insert(land_use.to_string(), add_op);
+        }
 
-        let updated_zones_all_outline_groups: ::stdweb::Object = self
-            .zone_outline_groupers
-            .iter_mut()
-            .map(|(land_use, grouper)| {
-                let rem = zone_outlines_rem
-                    .remove(land_use)
-                    .expect("Should have land use removes");
-                let add = zone_outlines_add
-                    .remove(land_use)
-                    .expect("Should have land use adds");
-                let updated_groups_js = updated_groups_to_js(grouper.update(rem, add));
-                let add_op: ::stdweb::Object = Some(("$add", updated_groups_js))
-                    .into_iter()
-                    .collect::<HashMap<_, _>>()
-                    .into();
-                (land_use.to_string(), add_op)
-            })
-            .collect::<HashMap<_, _>>()
-            .into();
+        let mut updated_zones_all_outline_groups: HashMap<String, HashMap<String, JsValue>> = HashMap::new();
+        for (land_use, grouper) in self.zone_outline_groupers.iter_mut() {
+            let rem = zone_outlines_rem
+                .remove(land_use)
+                .expect("Should have land use removes");
+            let add = zone_outlines_add
+                .remove(land_use)
+                .expect("Should have land use adds");
+            let updated_groups_js = updated_groups_to_js(grouper.update(rem, add));
+            let mut add_op: HashMap<String, JsValue> = HashMap::new();
+            add_op.insert("$add".to_string(), updated_groups_js);
+            updated_zones_all_outline_groups.insert(land_use.to_string(), add_op);
+        }
 
         let updated_building_outlines_groups = self
             .building_outlines_grouper
@@ -603,36 +709,77 @@ impl PlanningUI<CBPlanningLogic> for BrowserPlanningUI {
                 })
                 .collect();
 
-        js! {
-            window.cbReactApp.boundSetState(oldState => update(oldState, {
-                planning: {rendering: {
-                    currentPreview: {
-                        lanesToConstructGroups: {
-                            "$add": @{updated_groups_to_js(
-                                updated_lanes_to_construct_groups
-                            )}
-                        },
-                        lanesToConstructMarkerGroups: {
-                            "$add": @{updated_groups_to_js(
-                                updated_lanes_to_construct_marker_groups
-                            )}
-                        },
-                        lanesToConstructMarkerGapsGroups: {
-                            "$add": @{updated_groups_to_js(
-                                updated_lanes_to_construct_marker_gaps_groups
-                            )}
-                        },
-                        zoneGroups: @{updated_zones_all_groups},
-                        zoneOutlineGroups: @{updated_zones_all_outline_groups},
-                        buildingOutlinesGroup: {
-                            "$add": @{updated_groups_to_js(
-                                updated_building_outlines_groups
-                            )}
-                        },
-                    },
-                    roadInfos: {"$set": @{Serde(road_infos)}},
-                }}
-            }));
+        let road_infos_val = serde_wasm_bindgen::to_value(&road_infos).unwrap();
+
+        // Build the update object manually since we have JsValue fields
+        let update_obj = js_sys::Object::new();
+
+        let planning_obj = js_sys::Object::new();
+        let rendering_obj = js_sys::Object::new();
+        let current_preview_obj = js_sys::Object::new();
+
+        // Set lanesToConstructGroups
+        let lanes_groups_obj = js_sys::Object::new();
+        Reflect::set(&lanes_groups_obj, &JsValue::from_str("$add"), &updated_groups_to_js(updated_lanes_to_construct_groups)).unwrap();
+        Reflect::set(&current_preview_obj, &JsValue::from_str("lanesToConstructGroups"), &lanes_groups_obj).unwrap();
+
+        // Set lanesToConstructMarkerGroups
+        let lanes_marker_groups_obj = js_sys::Object::new();
+        Reflect::set(&lanes_marker_groups_obj, &JsValue::from_str("$add"), &updated_groups_to_js(updated_lanes_to_construct_marker_groups)).unwrap();
+        Reflect::set(&current_preview_obj, &JsValue::from_str("lanesToConstructMarkerGroups"), &lanes_marker_groups_obj).unwrap();
+
+        // Set lanesToConstructMarkerGapsGroups
+        let lanes_marker_gaps_groups_obj = js_sys::Object::new();
+        Reflect::set(&lanes_marker_gaps_groups_obj, &JsValue::from_str("$add"), &updated_groups_to_js(updated_lanes_to_construct_marker_gaps_groups)).unwrap();
+        Reflect::set(&current_preview_obj, &JsValue::from_str("lanesToConstructMarkerGapsGroups"), &lanes_marker_gaps_groups_obj).unwrap();
+
+        // Set zoneGroups
+        let zone_groups_obj = js_sys::Object::new();
+        for (land_use, add_op) in updated_zones_all_groups.iter() {
+            let land_use_obj = js_sys::Object::new();
+            for (key, value) in add_op.iter() {
+                Reflect::set(&land_use_obj, &JsValue::from_str(key), value).unwrap();
+            }
+            Reflect::set(&zone_groups_obj, &JsValue::from_str(land_use), &land_use_obj).unwrap();
+        }
+        Reflect::set(&current_preview_obj, &JsValue::from_str("zoneGroups"), &zone_groups_obj).unwrap();
+
+        // Set zoneOutlineGroups
+        let zone_outline_groups_obj = js_sys::Object::new();
+        for (land_use, add_op) in updated_zones_all_outline_groups.iter() {
+            let land_use_obj = js_sys::Object::new();
+            for (key, value) in add_op.iter() {
+                Reflect::set(&land_use_obj, &JsValue::from_str(key), value).unwrap();
+            }
+            Reflect::set(&zone_outline_groups_obj, &JsValue::from_str(land_use), &land_use_obj).unwrap();
+        }
+        Reflect::set(&current_preview_obj, &JsValue::from_str("zoneOutlineGroups"), &zone_outline_groups_obj).unwrap();
+
+        // Set buildingOutlinesGroup
+        let building_outlines_group_obj = js_sys::Object::new();
+        Reflect::set(&building_outlines_group_obj, &JsValue::from_str("$add"), &updated_groups_to_js(updated_building_outlines_groups)).unwrap();
+        Reflect::set(&current_preview_obj, &JsValue::from_str("buildingOutlinesGroup"), &building_outlines_group_obj).unwrap();
+
+        Reflect::set(&rendering_obj, &JsValue::from_str("currentPreview"), &current_preview_obj).unwrap();
+
+        // Set roadInfos
+        let road_infos_obj = js_sys::Object::new();
+        Reflect::set(&road_infos_obj, &JsValue::from_str("$set"), &road_infos_val).unwrap();
+        Reflect::set(&rendering_obj, &JsValue::from_str("roadInfos"), &road_infos_obj).unwrap();
+
+        Reflect::set(&planning_obj, &JsValue::from_str("rendering"), &rendering_obj).unwrap();
+        Reflect::set(&update_obj, &JsValue::from_str("planning"), &planning_obj).unwrap();
+
+        let window = web_sys::window().expect("no global `window` exists");
+        let cb_react_app_result = Reflect::get(&window, &JsValue::from_str("cbReactApp"));
+        if let Ok(react_app) = cb_react_app_result {
+            let set_state_result = Reflect::get(&react_app, &JsValue::from_str("boundSetState"));
+            if let Ok(set_state) = set_state_result {
+                if set_state.is_function() {
+                    let set_state_fn: js_sys::Function = set_state.dyn_into().unwrap();
+                    let _ = set_state_fn.call1(&react_app, &update_obj);
+                }
+            }
         }
 
         self.result_preview.apply_update(result_update);

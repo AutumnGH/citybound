@@ -1,5 +1,6 @@
 use compact::{CVec, COption, Compact, CHashMap};
 use cb_util::config_manager::{Config, Name};
+use cb_util::{Serialize, Deserialize};
 use arrayvec::ArrayString;
 use rand::distributions::uniform::SampleUniform;
 use land_use::zone_planning::Lot;
@@ -12,7 +13,7 @@ use std::rc::Rc;
 
 #[derive(Clone, Serialize, Deserialize, Copy)]
 pub enum Variable<T: Clone + Compact + SampleUniform + PartialOrd> {
-    Random(T, T, ArrayString<[u8; 16]>),
+    Random(T, T, ArrayString::<[u8; 16]>),
     Constant(T),
 }
 
@@ -37,7 +38,7 @@ impl<T: Copy + Clone + SampleUniform + PartialOrd> Variable<T> {
 
 #[derive(Clone, Serialize, Deserialize, Compact)]
 pub enum Choice<T: Clone + Compact> {
-    Random(CVec<T>, ArrayString<[u8; 16]>),
+    Random(CVec<T>, ArrayString::<[u8; 16]>),
     Specific(T),
 }
 

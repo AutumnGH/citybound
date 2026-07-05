@@ -99,7 +99,10 @@ function gesturesFromAllRelevantPlans(state: SharedState, currentProject: string
         fromMaster?: boolean;
     };
 } {
-    return Object.keys(state.planning.master.gestures).map(gestureId => ({ [gestureId]: Object.assign({}, state.planning.master.gestures[gestureId][0], { fromMaster: true }) })).concat((currentProject && state.planning.projects[currentProject])
+    if (!state.planning || !state.planning.master || !state.planning.master.gestures) {
+        return {};
+    }
+    return Object.keys(state.planning.master.gestures).map(gestureId => ({ [gestureId]: Object.assign({}, state.planning.master.gestures[gestureId][0], { fromMaster: true }) })).concat((currentProject && state.planning.projects && state.planning.projects[currentProject])
         ? state.planning.projects[currentProject].undoable_history
             .concat([state.planning.projects[currentProject].ongoing || { gestures: [] }]).map(step => step.gestures)
         : []).reduce((coll, gestures) => Object.assign(coll, gestures), {});

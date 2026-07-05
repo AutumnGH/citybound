@@ -40,5 +40,5 @@ pub fn seed<S: Hash>(seed: S) -> FnvRng {
 }
 
 pub fn uuid() -> Uuid {
-    Uuid::from_random_bytes(thread_rng().gen())
+    Uuid::new_v4()
 }

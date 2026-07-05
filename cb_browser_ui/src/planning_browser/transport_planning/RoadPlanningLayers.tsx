@@ -14,7 +14,13 @@ const plannedRoadMarkerInstance = new Float32Array([0.0, 0.0, 0.0, 1.0, 0.0, ...
 export function RoadPlanningLayers({ state }: {
     state: SharedState;
 }) {
+    if (!state.planning || !state.planning.rendering || !state.planning.rendering.currentPreview) {
+        return null;
+    }
     const { lanesToConstructGroups, lanesToConstructMarkerGroups, lanesToConstructMarkerGapsGroups, } = state.planning.rendering.currentPreview;
+    if (!lanesToConstructGroups || !lanesToConstructMarkerGroups || !lanesToConstructMarkerGapsGroups) {
+        return null;
+    }
     return <>
         <RenderLayer renderOrder={renderOrder.addedGesturesAsphalt} decal={true} batches={[...lanesToConstructGroups.values()].map(groupMesh => ({
             mesh: groupMesh,

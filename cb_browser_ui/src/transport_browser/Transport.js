@@ -22,6 +22,13 @@ const roadMarkerInstance = new Float32Array([0.0, 0.0, 0.0, 1.0, 0.0, ...colors.
 export function Layers(props) {
     const { state } = props
 
+    if (!state.transport || !state.transport.rendering ||
+        !state.transport.rendering.laneAsphaltGroups ||
+        !state.transport.rendering.laneMarkerGroups ||
+        !state.transport.rendering.laneMarkerGapGroups) {
+        return null;
+    }
+
     return [
         <RenderLayer
             renderOrder={renderOrder.asphalt}

@@ -1,3 +1,4 @@
+use crate::{Serialize, Deserialize};
 use kay::{World, Actor, TypedID};
 use compact::{CHashMap, COption, CString, Compact};
 use arrayvec::ArrayString;

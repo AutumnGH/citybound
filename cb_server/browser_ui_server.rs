@@ -1,9 +1,16 @@
 extern crate rouille;
 use self::rouille::{Response, extension_to_mime};
+use std::fs;
+use std::path::Path;
 
-#[derive(RustEmbed)]
-#[folder = "cb_browser_ui/dist/"]
 struct Asset;
+
+impl Asset {
+    fn get(path: &str) -> Option<Vec<u8>> {
+        let path = Path::new("cb_browser_ui/dist").join(path);
+        fs::read(path).ok()
+    }
+}
 
 pub fn start_browser_ui_server(version: &'static str, network_config: ::init::NetworkConfig) {
     rouille::start_server(network_config.serve_host_port.clone(), move |request| {

@@ -6,16 +6,15 @@ license = "AGPL-3.0"
 build = "./build.rs"
 
 [dependencies]
-rand = { version = "0.5", features = ["stdweb"] }
-fnv = "1.0.6"
-serde = "1.0"
-serde_derive = "1.0"
-uuid = { version = "0.7.1", features = ["v4", "serde"] }
-compact = { version = "0.2.13", features = ["serde-serialization"] }
+rand = { version = "0.5", features = ["std"] }
+fnv = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+uuid = { version = "1.0", features = ["v4", "serde"] }
+compact = { version = "0.2.16", features = ["serde-serialization"] }
 compact_macros = "0.1.0"
-arrayvec = {version = "0.4.10", features = ["serde-1"]}
+arrayvec = {version = "0.5", features = ["serde"]}
 kay = {version = "0.5.1", default-features = false, features = ["serde-serialization"] }
-notify = {version = "4.0.12",optional = true}
+notify = {version = "4.0.15",optional = true}
 serde_yaml = {version = "0.8", optional = true}
 
 

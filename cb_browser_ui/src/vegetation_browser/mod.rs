@@ -5,6 +5,10 @@ use browser_utils::to_js_mesh;
 use descartes::{P2, LinePath, ClosedLinePath, PrimitiveArea};
 use michelangelo::{Sculpture, FlatSurface, Instance};
 use std::collections::HashMap;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
+use js_sys::Reflect;
+use wasm_bindgen::JsValue;
 use browser_utils::{FrameListener, FrameListenerID, flatten_instances};
 
 #[derive(Compact, Clone)]
@@ -122,15 +126,35 @@ impl BrowserVegetationUI {
         ])
         .to_mesh();
 
-        js! {
-            window.cbReactApp.boundSetState(oldState => update(oldState, {
-                vegetation: {
-                    trunkMesh: {"$set": @{to_js_mesh(&trunk_mesh)}},
-                    mediumCanopyMesh: {"$set": @{to_js_mesh(&medium_canopy_mesh)}},
-                    smallCanopyMesh:  {"$set": @{to_js_mesh(&small_canopy_mesh)}},
-                    largeCanopyMesh:  {"$set": @{to_js_mesh(&large_canopy_mesh)}},
-                },
-            }));
+        // Create the update object manually since to_js_mesh returns JsValue which can't be serialized by serde_json
+        let update_obj = js_sys::Object::new();
+        let vegetation_obj = js_sys::Object::new();
+
+        let trunk_mesh_wrapper = js_sys::Object::new();
+        Reflect::set(&trunk_mesh_wrapper, &JsValue::from_str("$set"), &to_js_mesh(&trunk_mesh)).unwrap();
+        Reflect::set(&vegetation_obj, &JsValue::from_str("trunkMesh"), &trunk_mesh_wrapper).unwrap();
+
+        let medium_canopy_mesh_wrapper = js_sys::Object::new();
+        Reflect::set(&medium_canopy_mesh_wrapper, &JsValue::from_str("$set"), &to_js_mesh(&medium_canopy_mesh)).unwrap();
+        Reflect::set(&vegetation_obj, &JsValue::from_str("mediumCanopyMesh"), &medium_canopy_mesh_wrapper).unwrap();
+
+        let small_canopy_mesh_wrapper = js_sys::Object::new();
+        Reflect::set(&small_canopy_mesh_wrapper, &JsValue::from_str("$set"), &to_js_mesh(&small_canopy_mesh)).unwrap();
+        Reflect::set(&vegetation_obj, &JsValue::from_str("smallCanopyMesh"), &small_canopy_mesh_wrapper).unwrap();
+
+        let large_canopy_mesh_wrapper = js_sys::Object::new();
+        Reflect::set(&large_canopy_mesh_wrapper, &JsValue::from_str("$set"), &to_js_mesh(&large_canopy_mesh)).unwrap();
+        Reflect::set(&vegetation_obj, &JsValue::from_str("largeCanopyMesh"), &large_canopy_mesh_wrapper).unwrap();
+
+        Reflect::set(&update_obj, &JsValue::from_str("vegetation"), &vegetation_obj).unwrap();
+
+        let window = web_sys::window().expect("no global `window` exists");
+        if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+            if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                if let Ok(set_state_fn) = set_state.dyn_into::<js_sys::Function>() {
+                    let _ = set_state_fn.call1(&react_app, &update_obj);
+                }
+            }
         }
 
         {
@@ -151,40 +175,34 @@ impl BrowserVegetationUI {
 
 impl FrameListener for BrowserVegetationUI {
     fn on_frame(&mut self, _: &mut World) {
-        use ::stdweb::unstable::TryInto;
-
-        let new_trunk_color_js: Vec<f64> = js! {
-            return require("../../../src/colors").default.trunks;
-        }
-        .try_into()
-        .unwrap();
-
-        let new_trunk_color = [
-            new_trunk_color_js[0] as f32,
-            new_trunk_color_js[1] as f32,
-            new_trunk_color_js[2] as f32,
-        ];
-
-        if self.trunk_color != new_trunk_color {
-            self.trunk_color = new_trunk_color;
-            self.instances_current = false;
+        // Get trunk colors from JavaScript
+        if let Ok(trunks_js) = js_sys::eval("require('../../../src/colors').default.trunks") {
+            if let Ok(trunks_arr) = trunks_js.dyn_into::<js_sys::Array>() {
+                let new_trunk_color = [
+                    trunks_arr.get(0).as_f64().unwrap_or(0.0) as f32,
+                    trunks_arr.get(1).as_f64().unwrap_or(0.0) as f32,
+                    trunks_arr.get(2).as_f64().unwrap_or(0.0) as f32,
+                ];
+                if self.trunk_color != new_trunk_color {
+                    self.trunk_color = new_trunk_color;
+                    self.instances_current = false;
+                }
+            }
         }
 
-        let new_canopy_color_js: Vec<f64> = js! {
-            return require("../../../src/colors").default.canopies;
-        }
-        .try_into()
-        .unwrap();
-
-        let new_canopy_color = [
-            new_canopy_color_js[0] as f32,
-            new_canopy_color_js[1] as f32,
-            new_canopy_color_js[2] as f32,
-        ];
-
-        if self.canopy_color != new_canopy_color {
-            self.canopy_color = new_canopy_color;
-            self.instances_current = false;
+        // Get canopy colors from JavaScript
+        if let Ok(canopies_js) = js_sys::eval("require('../../../src/colors').default.canopies") {
+            if let Ok(canopies_arr) = canopies_js.dyn_into::<js_sys::Array>() {
+                let new_canopy_color = [
+                    canopies_arr.get(0).as_f64().unwrap_or(0.0) as f32,
+                    canopies_arr.get(1).as_f64().unwrap_or(0.0) as f32,
+                    canopies_arr.get(2).as_f64().unwrap_or(0.0) as f32,
+                ];
+                if self.canopy_color != new_canopy_color {
+                    self.canopy_color = new_canopy_color;
+                    self.instances_current = false;
+                }
+            }
         }
 
         if !self.instances_current {
@@ -281,30 +299,43 @@ impl FrameListener for BrowserVegetationUI {
                 })
                 .collect::<Vec<_>>();
 
-            let trunk_instances_js: ::stdweb::web::TypedArray<f32> =
-                flatten_instances(&trunk_instances).into();
+            let trunk_instances_js = js_sys::Float32Array::from(flatten_instances(&trunk_instances));
+            let small_canopy_instances_js = js_sys::Float32Array::from(flatten_instances(&small_canopy_instances));
+            let medium_canopy_instances_js = js_sys::Float32Array::from(flatten_instances(&medium_canopy_instances));
+            let large_canopy_instances_js = js_sys::Float32Array::from(flatten_instances(&large_canopy_instances));
 
-            let small_canopy_instances_js: ::stdweb::web::TypedArray<f32> =
-                flatten_instances(&small_canopy_instances).into();
+            // Create the update object manually since Float32Array can't be serialized by serde_json
+            let update_obj = js_sys::Object::new();
+            let vegetation_obj = js_sys::Object::new();
 
-            let medium_canopy_instances_js: ::stdweb::web::TypedArray<f32> =
-                flatten_instances(&medium_canopy_instances).into();
+            let trunk_instances_wrapper = js_sys::Object::new();
+            Reflect::set(&trunk_instances_wrapper, &JsValue::from_str("$set"), &trunk_instances_js).unwrap();
+            Reflect::set(&vegetation_obj, &JsValue::from_str("trunkInstances"), &trunk_instances_wrapper).unwrap();
 
-            let large_canopy_instances_js: ::stdweb::web::TypedArray<f32> =
-                flatten_instances(&large_canopy_instances).into();
+            let small_canopy_instances_wrapper = js_sys::Object::new();
+            Reflect::set(&small_canopy_instances_wrapper, &JsValue::from_str("$set"), &small_canopy_instances_js).unwrap();
+            Reflect::set(&vegetation_obj, &JsValue::from_str("smallCanopyInstances"), &small_canopy_instances_wrapper).unwrap();
 
-            js! {
-                window.cbReactApp.boundSetState(oldState => update(oldState, {
-                    vegetation: {
-                        trunkInstances: {"$set": @{trunk_instances_js}},
-                        smallCanopyInstances: {"$set": @{small_canopy_instances_js}},
-                        mediumCanopyInstances: {"$set": @{medium_canopy_instances_js}},
-                        largeCanopyInstances: {"$set": @{large_canopy_instances_js}}
+            let medium_canopy_instances_wrapper = js_sys::Object::new();
+            Reflect::set(&medium_canopy_instances_wrapper, &JsValue::from_str("$set"), &medium_canopy_instances_js).unwrap();
+            Reflect::set(&vegetation_obj, &JsValue::from_str("mediumCanopyInstances"), &medium_canopy_instances_wrapper).unwrap();
+
+            let large_canopy_instances_wrapper = js_sys::Object::new();
+            Reflect::set(&large_canopy_instances_wrapper, &JsValue::from_str("$set"), &large_canopy_instances_js).unwrap();
+            Reflect::set(&vegetation_obj, &JsValue::from_str("largeCanopyInstances"), &large_canopy_instances_wrapper).unwrap();
+
+            Reflect::set(&update_obj, &JsValue::from_str("vegetation"), &vegetation_obj).unwrap();
+
+            let window = web_sys::window().expect("no global `window` exists");
+            if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+                if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                    if let Ok(set_state_fn) = set_state.dyn_into::<js_sys::Function>() {
+                        let _ = set_state_fn.call1(&react_app, &update_obj);
                     }
-                }));
-
-                console.log("Rebuilt vegetation");
+                }
             }
+
+            web_sys::console::log_1(&JsValue::from_str("Rebuilt vegetation"));
 
             self.instances_current = true;
         }

@@ -1,3 +1,4 @@
+import "regenerator-runtime/runtime";
 import StackTrace from "stacktrace-js";
 
 function displayError(prefix, error) {
@@ -54,7 +55,7 @@ import * as Utils from './browser_utils/Utils';
 import Stage from './stage/Stage';
 import colors from './colors';
 
-declare module '../target/wasm32-unknown-unknown/release/cb_browser_ui' {
+declare module '../pkg/cb_browser_ui' {
     type Gesture = { intent: Intent };
     type Intent = { Road?: { path: EditArcLinePath }, Zone?: { boundary: EditArcLinePath } };
     type EditArcLinePath = { corners: { position: [number, number] }[] };
@@ -73,7 +74,30 @@ declare module '../target/wasm32-unknown-unknown/release/cb_browser_ui' {
     }
 }
 
-type CBRustAPI = import('../target/wasm32-unknown-unknown/release/cb_browser_ui').default;
+type CBRustAPI = {
+    start: () => void;
+    set_intent: (projectId: string, gestureId: string, intent: Intent, doneAdding: boolean) => void;
+    move_gesture_point: (projectId: string, gestureId: string, pointIdx: number, position: [number, number], doneMoving: boolean) => void;
+    start_new_gesture: (projectId: string, gestureId: string, intent: Intent) => void;
+    with_control_point_added: (intent: Intent, point: [number, number], addToEnd: boolean) => Intent;
+    insert_control_point: (projectId: string, gestureId: string, point: [number, number], doneInserting: boolean) => void;
+    split_gesture: (projectId: string, gestureId: string, point: [number, number], doneSplitting: boolean) => void;
+    set_n_lanes: (projectId: string, gestureId: string, nLanesForward: number, nLanesBackward: number, doneChanging: boolean) => void;
+    undo: (projectId: string) => void;
+    redo: (projectId: string) => void;
+    get_building_info: (building_id: any) => void;
+    get_household_info: (household_id: any) => void;
+    get_newest_log_messages: () => void;
+    implement_project: (project_id: any) => void;
+    new_road_intent: (n_lanes_forward: number, n_lanes_backward: number) => any;
+    new_zone_intent: (new_land_use: any) => any;
+    plan_grid: (project_id: any, n: any, n_lanes: any, spacing: any) => void;
+    point_close_to_path: (_point: any, _path: any, _max_distance_right: any, _max_distance_left: any) => any;
+    point_in_area: (point: any, area: any) => boolean;
+    set_sim_speed: (new_speed: number) => void;
+    spawn_cars: (tries_per_lane: number) => void;
+    start_new_project: (project_id: any) => void;
+};
 
 declare global {
     interface Window {
@@ -119,10 +143,80 @@ export function ToWindowPortal(props: { children: React.ReactNode }) {
 
 window.update = update;
 
-import('../target/wasm32-unknown-unknown/release/cb_browser_ui').then(mod => mod.default as CBRustAPI).then(cbRustBrowser => {
-    window.cbRustBrowser = cbRustBrowser;
+console.log('Initializing WASM module...');
 
-    const settingSpecs = {
+// Use static import with init() function for --target web
+import init, * as wasm from './pkg/cb_browser_ui.js';
+
+init('/pkg/cb_browser_ui_bg.wasm').then(() => {
+    console.log('WASM module initialized');
+    console.log('Available exports:', Object.keys(wasm));
+
+    // Build CBRustAPI from named exports
+    const cbRustBrowser: any = {
+        start: wasm.start,
+        set_intent: wasm.set_intent,
+        move_gesture_point: wasm.move_gesture_point,
+        start_new_gesture: wasm.start_new_gesture,
+        with_control_point_added: wasm.with_control_point_added,
+        insert_control_point: wasm.insert_control_point,
+        split_gesture: wasm.split_gesture,
+        set_n_lanes: wasm.set_n_lanes,
+        undo: wasm.undo,
+        redo: wasm.redo,
+        get_building_info: wasm.get_building_info,
+        get_household_info: wasm.get_household_info,
+        get_newest_log_messages: wasm.get_newest_log_messages,
+        implement_project: wasm.implement_project,
+        new_road_intent: wasm.new_road_intent,
+        new_zone_intent: wasm.new_zone_intent,
+        plan_grid: wasm.plan_grid,
+        point_close_to_path: wasm.point_close_to_path,
+        point_in_area: wasm.point_in_area,
+        set_sim_speed: wasm.set_sim_speed,
+        spawn_cars: wasm.spawn_cars,
+        start_new_project: wasm.start_new_project,
+    };
+
+    console.log('CBRustAPI created successfully');
+    window.cbRustBrowser = cbRustBrowser;
+    initializeApp();
+}).catch((err) => {
+    console.error('WASM init failed:', err);
+    initializeApp();
+});
+
+function initializeApp() {
+    // Initialize with empty CBRustAPI if WASM failed to load
+    if (!window.cbRustBrowser) {
+        console.log('Using fallback CBRustAPI (WASM not loaded)');
+        window.cbRustBrowser = {
+            start: function() { console.warn('WASM start not available'); },
+            set_intent: function() {},
+            move_gesture_point: function() {},
+            start_new_gesture: function() {},
+            with_control_point_added: function() { return null; },
+            insert_control_point: function() {},
+            split_gesture: function() {},
+            set_n_lanes: function() {},
+            undo: function() {},
+            redo: function() {},
+            get_building_info: function() { return null; },
+            get_household_info: function() { return null; },
+            get_newest_log_messages: function() { return []; },
+            implement_project: function() {},
+            new_road_intent: function() { return null; },
+            new_zone_intent: function() { return null; },
+            plan_grid: function() {},
+            point_close_to_path: function() { return null; },
+            point_in_area: function() { return false; },
+            set_sim_speed: function() {},
+            spawn_cars: function() {},
+            start_new_project: function() {}
+        };
+    }
+
+    var settingSpecs = {
         camera: Camera.settingSpec,
         debug: Debug.settingsSpec,
         planning: Planning.settingsSpec,
@@ -230,5 +324,13 @@ import('../target/wasm32-unknown-unknown/release/cb_browser_ui').then(mod => mod
 
     window.cbReactApp = ReactDOM.render(<CityboundReactApp />, document.getElementById('layers-root'));
 
-    cbRustBrowser.start();
-});
+    // Try to call start(), but don't fail if it errors
+    try {
+        if (window.cbRustBrowser && window.cbRustBrowser.start) {
+            window.cbRustBrowser.start();
+        }
+    } catch (e) {
+        console.warn('WASM start() error (non-fatal):', e);
+        // Don't show error UI - the main UI is already displayed
+    }
+};

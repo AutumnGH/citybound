@@ -1,15 +1,16 @@
 use kay::{World, ActorSystem, Actor, TypedID};
-use stdweb::serde::Serde;
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-use stdweb::js_export;
-use SYSTEM;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsValue;
+use web_sys::wasm_bindgen::JsCast;
+use js_sys::Reflect;
+use crate::SYSTEM;
 use browser_utils::{FrameListener, FrameListenerID};
 
 use cb_time::actors::TimeID;
 use cb_time::actors::ui::{TimeUI, TimeUIID};
 use cb_time::units::{TimeOfDay, Instant};
 
-#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+#[wasm_bindgen]
 pub fn set_sim_speed(new_speed: u16) {
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
@@ -35,16 +36,40 @@ impl FrameListener for BrowserTimeUI {
 
 impl TimeUI for BrowserTimeUI {
     fn on_time_info(&mut self, current_instant: Instant, speed: u16, _world: &mut World) {
-        js! {
-            window.cbReactApp.boundSetState(oldState => update(oldState, {
-                time: {
-                    ticks: {"$set": @{current_instant.ticks() as u32}},
-                    time: {"$set": @{
-                        Serde(TimeOfDay::from(current_instant).hours_minutes())
-                    }},
-                    speed: {"$set": @{speed}}
+        let time_of_day = TimeOfDay::from(current_instant).hours_minutes();
+        let time_val = serde_wasm_bindgen::to_value(&time_of_day).unwrap();
+
+        // Build the update object manually using js_sys::Object
+        let update_obj = js_sys::Object::new();
+
+        // time: { ticks: { "$set": ... }, time: { "$set": ... }, speed: { "$set": ... } }
+        let time_obj = js_sys::Object::new();
+        Reflect::set(&time_obj, &JsValue::from_str("ticks"), &{
+            let ticks_obj = js_sys::Object::new();
+            Reflect::set(&ticks_obj, &JsValue::from_str("$set"), &JsValue::from_f64(current_instant.ticks() as f64));
+            ticks_obj.into()
+        }).unwrap();
+        Reflect::set(&time_obj, &JsValue::from_str("time"), &{
+            let time_set_obj = js_sys::Object::new();
+            Reflect::set(&time_set_obj, &JsValue::from_str("$set"), &time_val);
+            time_set_obj.into()
+        }).unwrap();
+        Reflect::set(&time_obj, &JsValue::from_str("speed"), &{
+            let speed_obj = js_sys::Object::new();
+            Reflect::set(&speed_obj, &JsValue::from_str("$set"), &JsValue::from_f64(speed as f64));
+            speed_obj.into()
+        }).unwrap();
+
+        Reflect::set(&update_obj, &JsValue::from_str("time"), &time_obj).unwrap();
+
+        let window = web_sys::window().expect("no global `window` exists");
+        if let Ok(react_app) = Reflect::get(&window, &JsValue::from_str("cbReactApp")) {
+            if let Ok(set_state) = Reflect::get(&react_app, &JsValue::from_str("boundSetState")) {
+                if set_state.is_function() {
+                    let set_state_fn = set_state.dyn_into::<js_sys::Function>().unwrap();
+                    let _ = set_state_fn.call1(&react_app, &update_obj);
                 }
-            }))
+            }
         }
     }
 }

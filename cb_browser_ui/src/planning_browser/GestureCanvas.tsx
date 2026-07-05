@@ -33,9 +33,8 @@ export default function GestureCanvas({ state, currentProject, editedGesture, se
         const currentIntent = getGestureAsOf(state, currentProject, editedGesture)?.intent;
         if (currentIntent) {
             window.cbRustBrowser.set_intent(currentProject, editedGesture, window.cbRustBrowser.with_control_point_added(currentIntent, [point[0], point[1]], addToEnd), doneAdding);
-        } else {
-            console.error("Couldn't get existing gesture state for gesture:" + editedGesture);
         }
+        // else: gesture not yet in state (waiting for server update), silently skip
     }, [state, currentProject, editedGesture, addToEnd]);
 
     return <Interactive3DShape
@@ -69,7 +68,7 @@ export default function GestureCanvas({ state, currentProject, editedGesture, se
 }
 
 function getGestureAsOf(state, projectId, gestureId) {
-    if (projectId && state.planning.projects[projectId]) {
+    if (projectId && state.planning && state.planning.projects && state.planning.projects[projectId]) {
         let project = state.planning.projects[projectId];
         for (let i = project.undoable_history.length - 1; i >= 0; i--) {
             let gestureInStep = project.undoable_history[i].gestures[gestureId];
@@ -78,5 +77,5 @@ function getGestureAsOf(state, projectId, gestureId) {
             }
         }
     }
-    return state.planning.master.gestures[gestureId]?.[0];
+    return state.planning && state.planning.master && state.planning.master.gestures && state.planning.master.gestures[gestureId]?.[0];
 }

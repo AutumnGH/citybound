@@ -1,3 +1,4 @@
+use crate::{Serialize, Deserialize};
 use kay::{World, ActorSystem, TypedID, RawID};
 use compact::{CVec, CString};
 

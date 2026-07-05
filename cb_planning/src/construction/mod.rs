@@ -1,3 +1,4 @@
+use crate::{Serialize, Deserialize};
 use kay::{World, Fate, ActorSystem};
 use compact::{CVec, CHashMap, Compact};
 use ::{PrototypeID, Prototype, Action, ActionGroups};

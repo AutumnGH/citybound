@@ -13,8 +13,8 @@ extern crate serde;
 pub extern crate compact;
 #[macro_use]
 extern crate compact_macros;
-#[macro_use]
-extern crate serde_derive;
+
+pub use serde::{Serialize, Deserialize};
 
 pub mod async_counter;
 pub mod random;
