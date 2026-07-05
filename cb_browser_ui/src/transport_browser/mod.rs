@@ -48,9 +48,9 @@ impl BrowserTransportUI {
             state: External::new(BrowserTransportUINonPersistedState {
                 car_instance_buffers: HashMap::new(),
                 car_colors: vec![[0.0, 0.0, 0.0]],
-                asphalt_grouper: MeshGrouper::new(2000),
-                lane_marker_grouper: MeshGrouper::new(2000),
-                lane_marker_gaps_grouper: MeshGrouper::new(2000),
+                asphalt_grouper: MeshGrouper::new(50000),
+                lane_marker_grouper: MeshGrouper::new(50000),
+                lane_marker_gaps_grouper: MeshGrouper::new(50000),
             }),
         }
     }

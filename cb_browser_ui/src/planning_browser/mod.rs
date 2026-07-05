@@ -78,6 +78,24 @@ pub fn set_intent(
 }
 
 #[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
+pub fn split_gesture(
+    project_id: Serde<ProjectID>,
+    gesture_id: Serde<GestureID>,
+    point: Serde<P2>,
+    done_splitting: bool,
+) {
+    let system = unsafe { &mut *SYSTEM };
+    let world = &mut system.world();
+    CBPlanManagerID::global_first(world).split_gesture(
+        project_id.0,
+        gesture_id.0,
+        point.0,
+        done_splitting,
+        world,
+    )
+}
+
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), js_export)]
 pub fn undo(project_id: Serde<ProjectID>) {
     let system = unsafe { &mut *SYSTEM };
     let world = &mut system.world();
@@ -225,18 +243,18 @@ impl BrowserPlanningUI {
                 result_preview: PlanResult::new(),
                 actions_preview: ActionGroups::new(),
                 awaiting_preview_update: false,
-                lanes_to_construct_grouper: MeshGrouper::new(2000),
-                lanes_to_construct_marker_grouper: MeshGrouper::new(2000),
-                lanes_to_construct_marker_gaps_grouper: MeshGrouper::new(2000),
+                lanes_to_construct_grouper: MeshGrouper::new(50000),
+                lanes_to_construct_marker_grouper: MeshGrouper::new(50000),
+                lanes_to_construct_marker_gaps_grouper: MeshGrouper::new(50000),
                 zone_groupers: LAND_USES
                     .iter()
-                    .map(|land_use| (*land_use, MeshGrouper::new(2000)))
+                    .map(|land_use| (*land_use, MeshGrouper::new(50000)))
                     .collect(),
                 zone_outline_groupers: LAND_USES
                     .iter()
-                    .map(|land_use| (*land_use, MeshGrouper::new(2000)))
+                    .map(|land_use| (*land_use, MeshGrouper::new(50000)))
                     .collect(),
-                building_outlines_grouper: MeshGrouper::new(2000),
+                building_outlines_grouper: MeshGrouper::new(50000),
             }),
         }
     }

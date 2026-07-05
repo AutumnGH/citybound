@@ -26,6 +26,10 @@ impl<Logic: PlanningLogic> PlanManagerID<Logic> {
         world.send(self.as_raw(), MSG_PlanManager_set_intent::<Logic>(project_id, gesture_id, new_intent, is_move_finished));
     }
     
+    pub fn split_gesture(self, project_id: ProjectID, gesture_id: GestureID, point: descartes :: P2, done_splitting: bool, world: &mut World) {
+        world.send(self.as_raw(), MSG_PlanManager_split_gesture(project_id, gesture_id, point, done_splitting));
+    }
+    
     pub fn undo(self, project_id: ProjectID, world: &mut World) {
         world.send(self.as_raw(), MSG_PlanManager_undo(project_id));
     }
@@ -43,6 +47,8 @@ struct MSG_PlanManager_get_project_preview_update<Logic: PlanningLogic>(pub Plan
 struct MSG_PlanManager_start_new_gesture<Logic: PlanningLogic>(pub ProjectID, pub GestureID, pub Logic :: GestureIntent);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_PlanManager_set_intent<Logic: PlanningLogic>(pub ProjectID, pub GestureID, pub Logic :: GestureIntent, pub bool);
+#[derive(Compact, Clone)] #[allow(non_camel_case_types)]
+struct MSG_PlanManager_split_gesture(pub ProjectID, pub GestureID, pub descartes :: P2, pub bool);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
 struct MSG_PlanManager_undo(pub ProjectID);
 #[derive(Compact, Clone)] #[allow(non_camel_case_types)]
@@ -75,6 +81,12 @@ pub fn auto_setup<Logic: PlanningLogic>(system: &mut ActorSystem) {
     system.add_handler::<PlanManager<Logic>, _, _>(
         |&MSG_PlanManager_set_intent::<Logic>(project_id, gesture_id, ref new_intent, is_move_finished), instance, world| {
             instance.set_intent(project_id, gesture_id, new_intent, is_move_finished, world); Fate::Live
+        }, false
+    );
+    
+    system.add_handler::<PlanManager<Logic>, _, _>(
+        |&MSG_PlanManager_split_gesture(project_id, gesture_id, ref point, done_splitting), instance, world| {
+            instance.split_gesture(project_id, gesture_id, point, done_splitting, world); Fate::Live
         }, false
     );
     
