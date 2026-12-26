@@ -1,7 +1,7 @@
 use crate::{Serialize, Deserialize};
 use kay::{World};
 use compact::{CHashMap, COption};
-use descartes::AreaError;
+use descartes::{AreaError, P2};
 use ::{PlanHistory, PlanResult, ActionGroups, KnownHistoryState, KnownProjectState, ProjectUpdate,
 PlanningLogic, GestureID, Gesture, Plan, KnownPlanResultState};
 use super::{PlanManager, PlanManagerID, ProjectID};
@@ -205,6 +205,18 @@ impl<Logic: PlanningLogic> PlanManager<Logic> {
         if is_move_finished {
             self.projects.get_mut(project_id).unwrap().start_new_step();
         }
+    }
+
+    pub fn split_gesture(
+        &mut self,
+        _project_id: ProjectID,
+        _gesture_id: GestureID,
+        _point: &descartes::P2,
+        _done_splitting: bool,
+        _world: &mut World,
+    ) {
+        // Split gesture functionality not yet implemented
+        // This is a stub to prevent crashes when editing control points
     }
 
     pub fn undo(&mut self, project_id: ProjectID, _: &mut World) {

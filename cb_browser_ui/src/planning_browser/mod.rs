@@ -94,6 +94,27 @@ pub fn set_intent(
 }
 
 #[wasm_bindgen]
+pub fn split_gesture(
+    project_id: JsValue,
+    gesture_id: JsValue,
+    point: JsValue,
+    done_splitting: bool,
+) {
+    let project_id: ProjectID = serde_wasm_bindgen::from_value(project_id).unwrap();
+    let gesture_id: GestureID = serde_wasm_bindgen::from_value(gesture_id).unwrap();
+    let point: P2 = serde_wasm_bindgen::from_value(point).unwrap();
+    let system = unsafe { &mut *SYSTEM };
+    let world = &mut system.world();
+    CBPlanManagerID::global_first(world).split_gesture(
+        project_id,
+        gesture_id,
+        point,
+        done_splitting,
+        world,
+    )
+}
+
+#[wasm_bindgen]
 pub fn undo(project_id: JsValue) {
     let project_id: ProjectID = serde_wasm_bindgen::from_value(project_id).unwrap();
     let system = unsafe { &mut *SYSTEM };
@@ -269,18 +290,18 @@ impl BrowserPlanningUI {
                 result_preview: PlanResult::new(),
                 actions_preview: ActionGroups::new(),
                 awaiting_preview_update: false,
-                lanes_to_construct_grouper: MeshGrouper::new(2000),
-                lanes_to_construct_marker_grouper: MeshGrouper::new(2000),
-                lanes_to_construct_marker_gaps_grouper: MeshGrouper::new(2000),
+                lanes_to_construct_grouper: MeshGrouper::new(50000),
+                lanes_to_construct_marker_grouper: MeshGrouper::new(50000),
+                lanes_to_construct_marker_gaps_grouper: MeshGrouper::new(50000),
                 zone_groupers: LAND_USES
                     .iter()
-                    .map(|land_use| (*land_use, MeshGrouper::new(2000)))
+                    .map(|land_use| (*land_use, MeshGrouper::new(50000)))
                     .collect(),
                 zone_outline_groupers: LAND_USES
                     .iter()
-                    .map(|land_use| (*land_use, MeshGrouper::new(2000)))
+                    .map(|land_use| (*land_use, MeshGrouper::new(50000)))
                     .collect(),
-                building_outlines_grouper: MeshGrouper::new(2000),
+                building_outlines_grouper: MeshGrouper::new(50000),
             }),
         }
     }
